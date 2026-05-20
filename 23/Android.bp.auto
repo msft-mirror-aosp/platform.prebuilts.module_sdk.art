@@ -688,6 +688,7 @@ cc_prebuilt_library_shared {
     host_supported: true,
     compile_multilib: "both",
     export_include_dirs: [
+        "common_os/include/art/libnativebridge/include",
         "common_os/include/art/libnativeloader/include",
         "common_os/include/libnativehelper/include_jni",
     ],
