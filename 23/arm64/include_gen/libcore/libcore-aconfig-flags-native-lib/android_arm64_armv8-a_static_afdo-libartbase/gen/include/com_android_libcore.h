@@ -16,14 +16,14 @@
 #ifndef COM_ANDROID_LIBCORE_ENABLE_PCC_FRAMEWORK_SUPPORT
 #define COM_ANDROID_LIBCORE_ENABLE_PCC_FRAMEWORK_SUPPORT false
 #endif
+#ifndef COM_ANDROID_LIBCORE_ENCRYPTED_CLIENT_HELLO_MODES
+#define COM_ANDROID_LIBCORE_ENCRYPTED_CLIENT_HELLO_MODES false
+#endif
 #ifndef COM_ANDROID_LIBCORE_HPKE_PUBLIC_API
 #define COM_ANDROID_LIBCORE_HPKE_PUBLIC_API true
 #endif
 #ifndef COM_ANDROID_LIBCORE_HPKE_V_APIS
 #define COM_ANDROID_LIBCORE_HPKE_V_APIS true
-#endif
-#ifndef COM_ANDROID_LIBCORE_MADVISE_API
-#define COM_ANDROID_LIBCORE_MADVISE_API false
 #endif
 #ifndef COM_ANDROID_LIBCORE_NATIVE_METRICS
 #define COM_ANDROID_LIBCORE_NATIVE_METRICS true
@@ -80,9 +80,9 @@ public:
     virtual bool always_false_test_flag() = 0;
     virtual bool appinfo() = 0;
     virtual bool enable_pcc_framework_support() = 0;
+    virtual bool encrypted_client_hello_modes() = 0;
     virtual bool hpke_public_api() = 0;
     virtual bool hpke_v_apis() = 0;
-    virtual bool madvise_api() = 0;
     virtual bool native_metrics() = 0;
     virtual bool network_security_policy_ech_api() = 0;
     virtual bool network_security_policy_reason_ct_enabled_api() = 0;
@@ -111,14 +111,14 @@ constexpr inline bool appinfo() {
 constexpr inline bool enable_pcc_framework_support() {
     return COM_ANDROID_LIBCORE_ENABLE_PCC_FRAMEWORK_SUPPORT;
 }
+constexpr inline bool encrypted_client_hello_modes() {
+    return COM_ANDROID_LIBCORE_ENCRYPTED_CLIENT_HELLO_MODES;
+}
 constexpr inline bool hpke_public_api() {
     return COM_ANDROID_LIBCORE_HPKE_PUBLIC_API;
 }
 constexpr inline bool hpke_v_apis() {
     return COM_ANDROID_LIBCORE_HPKE_V_APIS;
-}
-constexpr inline bool madvise_api() {
-    return COM_ANDROID_LIBCORE_MADVISE_API;
 }
 constexpr inline bool native_metrics() {
     return COM_ANDROID_LIBCORE_NATIVE_METRICS;
@@ -172,9 +172,9 @@ extern "C" {
 bool com_android_libcore_always_false_test_flag();
 bool com_android_libcore_appinfo();
 bool com_android_libcore_enable_pcc_framework_support();
+bool com_android_libcore_encrypted_client_hello_modes();
 bool com_android_libcore_hpke_public_api();
 bool com_android_libcore_hpke_v_apis();
-bool com_android_libcore_madvise_api();
 bool com_android_libcore_native_metrics();
 bool com_android_libcore_network_security_policy_ech_api();
 bool com_android_libcore_network_security_policy_reason_ct_enabled_api();

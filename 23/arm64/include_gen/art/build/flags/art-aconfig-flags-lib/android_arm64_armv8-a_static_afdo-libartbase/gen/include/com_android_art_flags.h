@@ -67,9 +67,6 @@
 #ifndef COM_ANDROID_ART_FLAGS_WEAK_CONST_STRING
 #define COM_ANDROID_ART_FLAGS_WEAK_CONST_STRING false
 #endif
-#ifndef COM_ANDROID_ART_FLAGS_X86_LEA_OPTIMIZATIONS
-#define COM_ANDROID_ART_FLAGS_X86_LEA_OPTIMIZATIONS true
-#endif
 
 #ifdef __cplusplus
 
@@ -100,7 +97,6 @@ public:
     virtual bool value_classes() = 0;
     virtual bool virtual_thread_impl_v1() = 0;
     virtual bool weak_const_string() = 0;
-    virtual bool x86_lea_optimizations() = 0;
 };
 
  extern std::unique_ptr<flag_provider_interface> provider_;
@@ -166,9 +162,6 @@ constexpr inline bool virtual_thread_impl_v1() {
 constexpr inline bool weak_const_string() {
     return COM_ANDROID_ART_FLAGS_WEAK_CONST_STRING;
 }
-constexpr inline bool x86_lea_optimizations() {
-    return COM_ANDROID_ART_FLAGS_X86_LEA_OPTIMIZATIONS;
-}
 
 }
 
@@ -196,7 +189,6 @@ bool com_android_art_flags_updatable_filter_and_reason();
 bool com_android_art_flags_value_classes();
 bool com_android_art_flags_virtual_thread_impl_v1();
 bool com_android_art_flags_weak_const_string();
-bool com_android_art_flags_x86_lea_optimizations();
 
 #ifdef __cplusplus
 } // extern "C"
