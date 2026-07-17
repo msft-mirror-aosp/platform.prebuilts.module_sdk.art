@@ -91,7 +91,11 @@
   METRIC(FullGcCountDelta, MetricsDeltaCounter)                      \
   METRIC(TimeElapsedDelta, MetricsDeltaCounter)                      \
   METRIC(AppSlowPathDuringYoungGcDurationDelta, MetricsDeltaCounter) \
-  METRIC(AppSlowPathDuringFullGcDurationDelta, MetricsDeltaCounter)
+  METRIC(AppSlowPathDuringFullGcDurationDelta, MetricsDeltaCounter)  \
+  METRIC(BcpStaticFinalFieldOverwrite, MetricsDeltaCounter)          \
+  METRIC(AppStaticFinalFieldOverwrite, MetricsDeltaCounter)          \
+  METRIC(StableFieldOverwrite, MetricsDeltaCounter)                  \
+  METRIC(SynchronizationOnValueClass, MetricsDeltaCounter)
 
 #define ART_METRICS(METRIC) \
   ART_EVENT_METRICS(METRIC) \
@@ -164,7 +168,8 @@ enum class DatumId {
   V(kCloud, "cloud")                                                                              \
   V(kVdexDm, "vdex-dm")                                                                           \
   V(kDefDexopt, "def-dexopt")                                                                     \
-  V(kPostUr, "post-ur")
+  V(kPostUr, "post-ur")                                                                           \
+  V(kAbOtaSync, "ab-ota-sync")
 // NOLINTEND(readability/multiline_comment)
 
 // We log compilation reasons as part of the metadata we report. Since elsewhere compilation reasons
