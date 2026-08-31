@@ -44,11 +44,8 @@
         explicit Scoped ## NAME ## ArrayRO(JNIEnv* env) \
         : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) {} \
         Scoped ## NAME ## ArrayRO(JNIEnv* env, PRIMITIVE_TYPE ## Array javaArray) \
-        : mEnv(env) { \
+        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) { \
             if (javaArray == nullptr) { \
-                mJavaArray = nullptr; \
-                mSize = 0; \
-                mRawArray = nullptr; \
                 jniThrowNullPointerException(mEnv); \
             } else { \
                 reset(javaArray); \
@@ -60,13 +57,25 @@
             } \
         } \
         void reset(PRIMITIVE_TYPE ## Array javaArray) { \
+            if (mRawArray != nullptr && mRawArray != mBuffer) { \
+                mEnv->Release ## NAME ## ArrayElements(mJavaArray, mRawArray, JNI_ABORT); \
+                mRawArray = nullptr; \
+            } \
             mJavaArray = javaArray; \
-            mSize = mEnv->GetArrayLength(mJavaArray); \
-            if (mSize <= buffer_size) { \
-                mEnv->Get ## NAME ## ArrayRegion(mJavaArray, 0, mSize, mBuffer); \
-                mRawArray = mBuffer; \
+            if (mJavaArray == nullptr) { \
+                mSize = 0; \
+                mRawArray = nullptr; \
             } else { \
-                mRawArray = mEnv->Get ## NAME ## ArrayElements(mJavaArray, nullptr); \
+                mSize = mEnv->GetArrayLength(mJavaArray); \
+                if (mSize <= buffer_size) { \
+                    mEnv->Get ## NAME ## ArrayRegion(mJavaArray, 0, mSize, mBuffer); \
+                    mRawArray = mBuffer; \
+                } else { \
+                    mRawArray = mEnv->Get ## NAME ## ArrayElements(mJavaArray, nullptr); \
+                } \
+                if (mRawArray == nullptr) { \
+                    mSize = 0; \
+                } \
             } \
         } \
         const PRIMITIVE_TYPE* get() const { return mRawArray; } \
@@ -102,13 +111,13 @@ INSTANTIATE_SCOPED_PRIMITIVE_ARRAY_RO(jshort, Short);
     class Scoped ## NAME ## ArrayRW { \
     public: \
         explicit Scoped ## NAME ## ArrayRW(JNIEnv* env) \
-        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr) {} \
+        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) {} \
         Scoped ## NAME ## ArrayRW(JNIEnv* env, PRIMITIVE_TYPE ## Array javaArray) \
-        : mEnv(env), mJavaArray(javaArray), mRawArray(nullptr) { \
-            if (mJavaArray == nullptr) { \
+        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) { \
+            if (javaArray == nullptr) { \
                 jniThrowNullPointerException(mEnv); \
             } else { \
-                mRawArray = mEnv->Get ## NAME ## ArrayElements(mJavaArray, nullptr); \
+                reset(javaArray); \
             } \
         } \
         ~Scoped ## NAME ## ArrayRW() { \
@@ -117,19 +126,32 @@ INSTANTIATE_SCOPED_PRIMITIVE_ARRAY_RO(jshort, Short);
             } \
         } \
         void reset(PRIMITIVE_TYPE ## Array javaArray) { \
+            if (mRawArray) { \
+                mEnv->Release ## NAME ## ArrayElements(mJavaArray, mRawArray, 0); \
+                mRawArray = nullptr; \
+            } \
             mJavaArray = javaArray; \
-            mRawArray = mEnv->Get ## NAME ## ArrayElements(mJavaArray, nullptr); \
+            if (mJavaArray == nullptr) { \
+                mSize = 0; \
+            } else { \
+                mSize = mEnv->GetArrayLength(mJavaArray); \
+                mRawArray = mEnv->Get ## NAME ## ArrayElements(mJavaArray, nullptr); \
+                if (mRawArray == nullptr) { \
+                    mSize = 0; \
+                } \
+            } \
         } \
         const PRIMITIVE_TYPE* get() const { return mRawArray; } \
         PRIMITIVE_TYPE ## Array getJavaArray() const { return mJavaArray; } \
         const PRIMITIVE_TYPE& operator[](size_t n) const { return mRawArray[n]; } \
         POINTER_TYPE(PRIMITIVE_TYPE) get() { return mRawArray; }  \
         REFERENCE_TYPE(PRIMITIVE_TYPE) operator[](size_t n) { return mRawArray[n]; } \
-        size_t size() const { return mEnv->GetArrayLength(mJavaArray); } \
+        size_t size() const { return mSize; } \
     private: \
         JNIEnv* const mEnv; \
         PRIMITIVE_TYPE ## Array mJavaArray; \
         POINTER_TYPE(PRIMITIVE_TYPE) mRawArray; \
+        jsize mSize; \
         DISALLOW_COPY_AND_ASSIGN(Scoped ## NAME ## ArrayRW); \
     }
 
@@ -148,14 +170,13 @@ template<typename PrimitiveType, typename ArrayType, jint ReleaseMode>
 class ScopedCriticalArray {
     public:
         explicit ScopedCriticalArray(JNIEnv* env)
-        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr) {}
+        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) {}
         ScopedCriticalArray(JNIEnv* env, ArrayType javaArray)
-        : mEnv(env), mJavaArray(javaArray), mRawArray(nullptr) {
-            if (mJavaArray == nullptr) {
+        : mEnv(env), mJavaArray(nullptr), mRawArray(nullptr), mSize(0) {
+            if (javaArray == nullptr) {
                 jniThrowNullPointerException(mEnv);
             } else {
-                mRawArray = static_cast<PrimitiveType*>(
-                    mEnv->GetPrimitiveArrayCritical(mJavaArray, nullptr));
+                reset(javaArray);
             }
         }
         ~ScopedCriticalArray() {
@@ -163,27 +184,48 @@ class ScopedCriticalArray {
                 mEnv->ReleasePrimitiveArrayCritical(mJavaArray, mRawArray, ReleaseMode);
             }
         }
-        void reset(ArrayType javaArray) const {
+        void reset(ArrayType javaArray = nullptr) const {
+            if (mRawArray) {
+                mEnv->ReleasePrimitiveArrayCritical(mJavaArray, mRawArray, ReleaseMode);
+                mRawArray = nullptr;
+            }
             mJavaArray = javaArray;
-            mRawArray = static_cast<PrimitiveType*>(
+            if (mJavaArray == nullptr) {
+                mSize = 0;
+            } else {
+                mSize = mEnv->GetArrayLength(mJavaArray);
+                mRawArray = static_cast<PrimitiveType*>(
                     mEnv->GetPrimitiveArrayCritical(mJavaArray, nullptr));
+                if (mRawArray == nullptr) {
+                    mSize = 0;
+                }
+            }
         }
         const PrimitiveType* get() const { return mRawArray; }
         ArrayType getJavaArray() const { return mJavaArray; }
         const PrimitiveType& operator[](size_t n) const { return mRawArray[n]; }
         PrimitiveType* get() { return mRawArray; }
         PrimitiveType& operator[](size_t n) { return mRawArray[n]; }
-        size_t size() const { return mEnv->GetArrayLength(mJavaArray); }
+        size_t size() const { return mSize; }
     private:
         JNIEnv* const mEnv;
         mutable ArrayType mJavaArray;
         mutable PrimitiveType* mRawArray;
+        mutable jsize mSize;
         DISALLOW_COPY_AND_ASSIGN(ScopedCriticalArray);
 };
 
-// Scoped<PrimitiveType>CriticalArray(RO/RW) provide convenient critical
-// access to Java arrays from JNI code. Usage of these should be careful, as
-// the JVM imposes significant restrictions for critical array access.
+// ScopedBooleanCriticalArrayRO, ScopedBooleanCriticalArrayRW,
+// ScopedByteCriticalArrayRO, ScopedByteCriticalArrayRW,
+// ScopedCharCriticalArrayRO, ScopedCharCriticalArrayRW,
+// ScopedDoubleCriticalArrayRO, ScopedDoubleCriticalArrayRW,
+// ScopedFloatCriticalArrayRO, ScopedFloatCriticalArrayRW,
+// ScopedIntCriticalArrayRO, ScopedIntCriticalArrayRW,
+// ScopedLongCriticalArrayRO, ScopedLongCriticalArrayRW,
+// ScopedShortCriticalArrayRO, and ScopedShortCriticalArrayRW
+// provide convenient critical access to Java arrays from JNI code.
+// Usage of these should be careful, as the JVM imposes significant
+// restrictions on critical array access.
 // See https://docs.oracle.com/javase/7/docs/technotes/guides/jni/spec/functions.html#GetPrimitiveArrayCritical
 // for more details about the JVM restrictions.
 #define INSTANTIATE_SCOPED_PRIMITIVE_CRITICAL_ARRAY(PRIMITIVE_TYPE, NAME) \

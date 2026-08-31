@@ -321,6 +321,7 @@ extern Flags gFlags;
 
 EXPORT bool is_test_rw_flag_enabled();
 
+
 }  // namespace art
 
 #pragma clang diagnostic pop  // -Wconversion
