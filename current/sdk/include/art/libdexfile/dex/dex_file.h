@@ -61,7 +61,7 @@ enum class Domain : char;
 // It might also include surrounding non-dex data (e.g. it might represent vdex file).
 class DexFileContainer {
  public:
-  DexFileContainer() { }
+  DexFileContainer() {}
   virtual ~DexFileContainer() {}
 
   virtual bool IsReadOnly() const = 0;
@@ -75,10 +75,6 @@ class DexFileContainer {
   virtual const uint8_t* End() const = 0;
   size_t Size() const { return End() - Begin(); }
 
-  // TODO: Remove. This is only used by dexlayout to override the data section of the dex header,
-  //       and redirect it to intermediate memory buffer at completely unrelated memory location.
-  virtual ArrayRef<const uint8_t> Data() const { return {}; }
-
   bool IsZip() const { return is_zip_; }
   void SetIsZip() { is_zip_ = true; }
   virtual bool IsFileMap() const { return false; }
@@ -88,21 +84,41 @@ class DexFileContainer {
   DISALLOW_COPY_AND_ASSIGN(DexFileContainer);
 };
 
-class MemoryDexFileContainer : public DexFileContainer {
+using DexStorage = DexFileContainer;
+
+/**
+ * A dex location, which is a filename and a suffix identifying a dex file within it.
+ * For example "base.apk!1".
+ */
+class DexLocation {
  public:
-  MemoryDexFileContainer(const uint8_t* begin, const uint8_t* end) : begin_(begin), end_(end) {}
-  MemoryDexFileContainer(const uint8_t* begin, size_t size) : begin_(begin), end_(begin + size) {}
-  bool IsReadOnly() const override { return true; }
-  bool EnableWrite() override { return false; }
-  bool DisableWrite() override { return false; }
-  const uint8_t* Begin() const override { return begin_; }
-  const uint8_t* End() const override { return end_; }
+  static constexpr char kSeparator = '!';
+
+  explicit DexLocation(std::string_view location) : data_(location) {}
+  DexLocation(std::string_view base_location, size_t index);
+
+  inline const std::string& ToString() const { return data_; }
+  inline const char* c_str() const { return data_.c_str(); }
+
+  bool IsSecondary() const { return data_.find(kSeparator) != std::string::npos; }
+  bool IsPrimary() const { return !IsSecondary(); }
+
+  static std::string_view Base(std::string_view location);
+  static size_t Index(std::string_view location);
+
+  std::string_view Base() const { return Base(data_); }
+  size_t Index() const { return Index(data_); }
+
+  bool operator==(const DexLocation& other) const { return data_ == other.data_; }
+  bool operator<(const DexLocation& other) const { return data_ < other.data_; }
 
  private:
-  const uint8_t* const begin_;
-  const uint8_t* const end_;
-  DISALLOW_COPY_AND_ASSIGN(MemoryDexFileContainer);
+  std::string data_;
 };
+
+inline std::ostream& operator<<(std::ostream& os, const DexLocation& location) {
+  return os << location.ToString();
+}
 
 // Dex file is the API that exposes native dex files (ordinary dex files).
 // The dex file format used by ART is mostly the same as APKs, but this
@@ -128,7 +144,8 @@ class DexFile {
   using Magic = std::array<uint8_t, 8>;
 
   struct Sha1 : public std::array<uint8_t, kSha1DigestSize> {
-    std::string ToString() const;
+    std::array<char, kSha1DigestSize * 2 + 1> ToHex() const;
+    std::string ToString() const { return std::string(DexFile::Sha1::ToHex().data()); }
   };
 
   static_assert(std::is_standard_layout_v<Sha1>);
@@ -269,9 +286,7 @@ class DexFile {
   // Closes a .dex file.
   virtual ~DexFile();
 
-  const std::string& GetLocation() const {
-    return location_;
-  }
+  const DexLocation& GetLocation() const { return location_; }
 
   // For DexFiles directly from .dex files, this is the checksum from the DexFile::Header.
   // For DexFiles opened from a zip files, this will be the ZipEntry CRC32 of classes.dex.
@@ -329,7 +344,7 @@ class DexFile {
 
   // Returns the StringId at the specified index.
   const dex::StringId& GetStringId(dex::StringIndex idx) const {
-    DCHECK_LT(idx.index_, NumStringIds()) << GetLocation();
+    CHECK_LT(idx.index_, NumStringIds()) << GetLocation();
     return string_ids_[idx.index_];
   }
 
@@ -370,7 +385,7 @@ class DexFile {
 
   // Returns the TypeId at the specified index.
   const dex::TypeId& GetTypeId(dex::TypeIndex idx) const {
-    DCHECK_LT(idx.index_, NumTypeIds()) << GetLocation();
+    CHECK_LT(idx.index_, NumTypeIds()) << GetLocation();
     return type_ids_[idx.index_];
   }
 
@@ -815,7 +830,7 @@ class DexFile {
 
   size_t SizeIncludingSharedData() const { return GetDexContainerRange().end() - Begin(); }
 
-  static ArrayRef<const uint8_t> GetDataRange(const uint8_t* data, DexFileContainer* container);
+  static ArrayRef<const uint8_t> GetDataRange(const uint8_t* data, DexStorage* storage);
 
   const uint8_t* DataBegin() const { return data_.data(); }
 
@@ -888,7 +903,7 @@ class DexFile {
     return DataBegin() <= addr && addr < DataBegin() + DataSize();
   }
 
-  const std::shared_ptr<DexFileContainer>& GetContainer() const { return container_; }
+  const std::shared_ptr<DexStorage>& GetStorage() const { return storage_; }
 
   IterationRange<ClassIterator> GetClasses() const;
 
@@ -905,19 +920,35 @@ class DexFile {
   static size_t Utf8Length(const char* utf8_data, size_t utf16_length);
   static std::string_view StringViewFromUtf16Length(const char* utf8_data, size_t utf16_length);
 
+  static constexpr size_t DataBeginOffset() {
+    return OFFSETOF_MEMBER(DexFile, data_) + decltype(data_)::ArrayOffset();
+  }
+
+  static constexpr size_t StringIdsOffset() {
+    return OFFSETOF_MEMBER(DexFile, string_ids_);
+  }
+
+  static constexpr size_t MethodIdsOffset() {
+    return OFFSETOF_MEMBER(DexFile, method_ids_);
+  }
+
+  static constexpr size_t ProtoIdsOffset() {
+    return OFFSETOF_MEMBER(DexFile, proto_ids_);
+  }
+
  protected:
   // First Dex format version supporting default methods.
   static constexpr uint32_t kDefaultMethodsVersion = 37;
 
   DexFile(const uint8_t* base,
-          const std::string& location,
+          const DexLocation& location,
           uint32_t location_checksum,
           const OatDexFile* oat_dex_file,
-          // Shared since several dex files may be stored in the same logical container.
-          std::shared_ptr<DexFileContainer> container);
+          // Shared since several dex files may be stored in the same logical storage.
+          std::shared_ptr<DexStorage> storage);
 
   template <typename T>
-  const T* GetSection(const uint32_t* offset, DexFileContainer* container);
+  const T* GetSection(const uint32_t* offset, DexStorage* storage);
 
   // Top-level initializer that calls other Init methods.
   bool Init(std::string* error_msg);
@@ -947,6 +978,11 @@ class DexFile {
   // DexFileLoader.kMultiDexSeparator (i.e. '!') and the file inside the
   // container.
   //
+  // When dex2oat runs this may be a canonical location where the file is
+  // supposed to be (coming from -Xbootclasspath-locations), rather than where
+  // it actually is. In such cases they won't incorporate a prefix from
+  // ANDROID_ROOT and other path environment variables.
+  //
   // On host this may not be an absolute path.
   //
   // On device libnativeloader uses this to determine the location of the java
@@ -955,7 +991,7 @@ class DexFile {
   //
   // The ClassLinker will use this to match DexFiles the boot class
   // path to DexCache::GetLocation when loading from an image.
-  const std::string location_;
+  const art::DexLocation location_;
 
   const uint32_t location_checksum_;
 
@@ -1002,7 +1038,7 @@ class DexFile {
   mutable const OatDexFile* oat_dex_file_;
 
   // Manages the underlying memory allocation.
-  std::shared_ptr<DexFileContainer> container_;
+  std::shared_ptr<DexStorage> storage_;
 
   // The domain this dex file belongs to for hidden API access checks.
   // It is decleared `mutable` because the domain is assigned after the DexFile
