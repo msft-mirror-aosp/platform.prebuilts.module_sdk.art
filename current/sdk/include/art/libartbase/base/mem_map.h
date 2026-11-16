@@ -480,6 +480,7 @@ class MemMap {
 
   friend class MemMapTest;  // To allow access to base_begin_ and base_size_.
   ART_FRIEND_TEST(MemMapTest, FormatDebugName);
+  ART_FRIEND_TEST(MemMapTest, FormatDebugNamePermutations);
 };
 
 inline void swap(MemMap& lhs, MemMap& rhs) {
